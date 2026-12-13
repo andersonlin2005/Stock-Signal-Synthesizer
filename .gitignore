@@ -1,0 +1,9 @@
+# Dependencies & build
+node_modules
+dist
+.DS_Store
+
+# Local environment secrets (never commit API keys!)
+.env
+.env.local
+.env.*.local
