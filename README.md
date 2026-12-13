@@ -76,19 +76,60 @@ npm run dev
 
 開啟瀏覽器前往 `http://localhost:5173/` 即可使用。
 
-### 4. 正式打包
+### 4. 正式打包與本機正式模式測試
 
 ```bash
 npm run build
+npm start
 ```
+
+正式伺服器會啟動於 `http://localhost:8080`（支援 `PORT` 環境變數與 `/healthz` 健康檢查端點）。
+
+---
+
+## 部署至 Google Cloud Run（公開給大家使用）
+
+本專案已內建多階段 `Dockerfile` 與零相依正式伺服器（`server/prodServer.mjs`），包含每 IP 頻率限制（Rate Limit）與安全標頭，可直接部署至 **Google Cloud Run**，並將 API Key 安全設定在雲端環境變數中。
+
+### 方式 A：透過 Google Cloud Console 綁定 GitHub 一鍵部署（最推薦）
+
+1. 前往 [Google Cloud Console — Cloud Run](https://console.cloud.google.com/run)，點擊 **「建立服務（Create Service）」**。
+2. 選擇 **「從存放區持續部署（Continuously deploy from a repository）」**，連結您的 GitHub 帳號與 `Stock-Signal-Synthesizer` 倉庫（分支選 `main`，建置類型選 **Dockerfile**）。
+3. 區域建議選 `asia-east1 (台灣)`，驗證選擇 **「允許未經驗證的叫用（Allow unauthenticated invocations）」** 讓大眾皆可開啟。
+4. 展開 **「容器、網路、安全性 → 變數與密鑰（Variables & Secrets）」**，新增環境變數：
+   - `GEMINI_API_KEY` = 您的 Google Gemini API Key
+   - `FINNHUB_API_KEY` = 您的 Finnhub API Key
+5. 連接埠維持預設 `8080`，點擊 **「建立（Create）」**。
+6. 約 1～2 分鐘部署完成後，即可取得公開 HTTPS 網址（`https://stock-signal-synthesizer-xxxx.a.run.app`）直接分享給大家使用！
+
+### 方式 B：使用 `gcloud` CLI 一行部署
+
+```bash
+gcloud run deploy stock-signal-synthesizer \
+  --source . \
+  --region asia-east1 \
+  --allow-unauthenticated \
+  --set-env-vars "GEMINI_API_KEY=你的_Gemini_Key,FINNHUB_API_KEY=你的_Finnhub_Key"
+```
+
+### 讓大家在 Google 搜尋引擎找得到
+
+部署取得公開網址後，前往 [Google Search Console](https://search.google.com/search-console) 新增該網址資源並提交網址檢查，專案已預先配置 SEO `<meta>`、Open Graph 標籤與 `public/robots.txt`。
 
 ---
 
 ## 專案目錄結構
 
 ```text
+├── Dockerfile                    # 多階段 Google Cloud Run 容器建置檔
+├── .dockerignore                 # 確保 .env.local 與 node_modules 不會被包進映像檔
+├── public/
+│   ├── favicon.svg               # 網站向量圖示
+│   └── robots.txt                # Google 搜尋引擎爬蟲設定
 ├── server/
-│   └── apiPlugin.ts              # Vite API 中介層（Finnhub 新聞/報價、新聞備援、Gemini JSON 提純）
+│   ├── apiHandlers.mjs           # 共用 API 處理層（Finnhub、RSS 備援、Gemini JSON、Rate Limit）
+│   ├── apiPlugin.ts              # Vite 開發模式中介層
+│   └── prodServer.mjs            # Google Cloud Run 正式版伺服器（零額外相依、含 /healthz）
 ├── src/
 │   ├── components/
 │   │   ├── TopBar.tsx            # 頂部搜尋列、Demo Chips、台美股配色與 Live/Mock 切換
