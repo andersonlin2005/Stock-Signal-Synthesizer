@@ -8,7 +8,8 @@ export interface ServerKeys {
 export declare function handleApiRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  serverKeys?: ServerKeys
+  serverKeys?: ServerKeys,
+  overridePathname?: string
 ): Promise<boolean>;
 
 export declare function sendJson(

@@ -64,6 +64,20 @@ export function sendJson(res, status, body, extraHeaders = {}) {
 }
 
 async function readJsonBody(req, maxBytes = 128 * 1024) {
+  // Vercel Node.js serverless runtime pre-parses JSON into req.body
+  if (req.body !== undefined) {
+    if (typeof req.body === 'string') {
+      return req.body.trim() ? JSON.parse(req.body) : {};
+    }
+    if (Buffer.isBuffer(req.body)) {
+      const text = req.body.toString('utf8');
+      return text.trim() ? JSON.parse(text) : {};
+    }
+    if (typeof req.body === 'object' && req.body !== null) {
+      return req.body;
+    }
+  }
+
   const chunks = [];
   let total = 0;
   for await (const chunk of req) {
@@ -145,13 +159,19 @@ function formatDateYmd(date) {
 /**
  * Handles all `/api/*` endpoints. Returns true if handled, false otherwise.
  */
-export async function handleApiRequest(req, res, serverKeys = {}) {
-  if (!req.url || !req.url.startsWith('/api/')) {
+export async function handleApiRequest(
+  req,
+  res,
+  serverKeys = {},
+  overridePathname
+) {
+  const urlObj = new URL(req.url || '/', 'http://localhost');
+  const pathname = overridePathname || urlObj.pathname;
+
+  if (!pathname.startsWith('/api/')) {
     return false;
   }
 
-  const urlObj = new URL(req.url, 'http://localhost');
-  const pathname = urlObj.pathname;
   const clientIp = getClientIp(req);
 
   const serverGeminiKey = (serverKeys.geminiApiKey || '').trim();

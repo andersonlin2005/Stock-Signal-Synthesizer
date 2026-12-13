@@ -87,7 +87,20 @@ npm start
 
 ---
 
-## 部署至 Google Cloud Run（公開給大家使用）
+## 快速上線給大家使用（推薦：Vercel 免綁信用卡 30 秒部署）
+
+本專案已內建 Vercel Serverless Functions（`api/`）與 `vercel.json`，**不需要信用卡、不需要設定 Docker**，只要有 GitHub 帳號即可免費公開上線，並將 API Key 安全隱藏在雲端環境變數中。
+
+1. 前往 [Vercel](https://vercel.com/) 並選擇 **Continue with GitHub** 登入。
+2. 點擊 **Add New → Project**，從列表中匯入 `Stock-Signal-Synthesizer`。
+3. 展開 **Environment Variables**，填入兩組環境變數：
+   - `GEMINI_API_KEY` = 您的 Google Gemini API Key
+   - `FINNHUB_API_KEY` = 您的 Finnhub API Key
+4. 點擊 **Deploy**，約 30 秒即可拿到公開免費網址（例如 `https://stock-signal-synthesizer.vercel.app`）直接分享給大家使用！
+
+---
+
+## 進階部署：Google Cloud Run（選用）
 
 本專案已內建多階段 `Dockerfile` 與零相依正式伺服器（`server/prodServer.mjs`），包含每 IP 頻率限制（Rate Limit）與安全標頭，可直接部署至 **Google Cloud Run**，並將 API Key 安全設定在雲端環境變數中。
 
@@ -121,7 +134,9 @@ gcloud run deploy stock-signal-synthesizer \
 ## 專案目錄結構
 
 ```text
-├── Dockerfile                    # 多階段 Google Cloud Run 容器建置檔
+├── api/                          # Vercel Serverless Functions（對應 /api/* 路由）
+├── vercel.json                   # Vercel 路由與函式超時設定
+├── Dockerfile                    # 多階段 Google Cloud Run 容器建置檔（選用）
 ├── .dockerignore                 # 確保 .env.local 與 node_modules 不會被包進映像檔
 ├── public/
 │   ├── favicon.svg               # 網站向量圖示
