@@ -34,15 +34,32 @@ export function saveApiConfig(config: ApiConfig): void {
   }
 }
 
+export const DEFAULT_USD_TWD_RATE = 33.08;
+
 export async function fetchServerConfigStatus(): Promise<ServerConfigStatus> {
   try {
     const res = await fetch('/api/config-status');
     if (!res.ok) {
-      return { hasServerGeminiKey: false, hasServerFinnhubKey: false };
+      return {
+        hasServerGeminiKey: false,
+        hasServerFinnhubKey: false,
+        usdTwdRate: DEFAULT_USD_TWD_RATE,
+      };
     }
-    return (await res.json()) as ServerConfigStatus;
+    const data = (await res.json()) as ServerConfigStatus;
+    return {
+      ...data,
+      usdTwdRate:
+        typeof data.usdTwdRate === 'number' && data.usdTwdRate > 0
+          ? data.usdTwdRate
+          : DEFAULT_USD_TWD_RATE,
+    };
   } catch {
-    return { hasServerGeminiKey: false, hasServerFinnhubKey: false };
+    return {
+      hasServerGeminiKey: false,
+      hasServerFinnhubKey: false,
+      usdTwdRate: DEFAULT_USD_TWD_RATE,
+    };
   }
 }
 

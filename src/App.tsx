@@ -11,6 +11,7 @@ import { MOCK_STOCK_DATA } from './data/mockStocks';
 import {
   analyzeCustomText,
   analyzeTicker,
+  DEFAULT_USD_TWD_RATE,
   fetchServerConfigStatus,
   loadApiConfig,
   saveApiConfig,
@@ -18,6 +19,7 @@ import {
 import {
   AnalysisRunMode,
   ApiConfig,
+  DisplayCurrency,
   MarketColorMode,
   ServerConfigStatus,
   StockAnalysis,
@@ -28,6 +30,8 @@ export function App() {
     MOCK_STOCK_DATA['2330']
   );
   const [colorMode, setColorMode] = useState<MarketColorMode>('TW');
+  const [displayCurrency, setDisplayCurrency] = useState<DisplayCurrency>('TWD');
+  const [usdTwdRate, setUsdTwdRate] = useState<number>(DEFAULT_USD_TWD_RATE);
   const [runMode, setRunMode] = useState<AnalysisRunMode>('live');
   const [isCustomDrawerOpen, setIsCustomDrawerOpen] = useState(false);
   const [isApiModalOpen, setIsApiModalOpen] = useState(false);
@@ -54,6 +58,9 @@ export function App() {
     fetchServerConfigStatus().then(async (status) => {
       if (!active) return;
       setServerStatus(status);
+      if (typeof status.usdTwdRate === 'number' && status.usdTwdRate > 0) {
+        setUsdTwdRate(status.usdTwdRate);
+      }
       const geminiReady = Boolean(
         status.hasServerGeminiKey || apiConfig.geminiApiKey.trim()
       );
@@ -149,6 +156,8 @@ export function App() {
         currentSymbol={analysis.symbol}
         colorMode={colorMode}
         onColorModeChange={setColorMode}
+        displayCurrency={displayCurrency}
+        onDisplayCurrencyChange={setDisplayCurrency}
         runMode={runMode}
         onRunModeChange={handleRunModeChange}
         onSearch={(sym) => handleAnalyzeTicker(sym)}
@@ -205,7 +214,12 @@ export function App() {
           }`}
         >
           {/* 3-Column Core Overview */}
-          <OverviewCards data={analysis} colorMode={colorMode} />
+          <OverviewCards
+            data={analysis}
+            colorMode={colorMode}
+            displayCurrency={displayCurrency}
+            usdTwdRate={usdTwdRate}
+          />
 
           {/* 2-Column Signal Comparison */}
           <SignalComparison
@@ -231,6 +245,11 @@ export function App() {
             <span>·</span>
             <span>
               目前配色：{colorMode === 'TW' ? '台股（紅漲綠跌）' : '美股（綠漲紅跌）'}
+            </span>
+            <span>·</span>
+            <span>
+              顯示幣種：{displayCurrency === 'TWD' ? '台幣 NT$' : '美元 US$'}（1 USD ≈{' '}
+              {usdTwdRate.toFixed(2)} TWD）
             </span>
           </div>
           <div>

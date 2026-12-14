@@ -15,6 +15,7 @@ import { DEMO_PRESETS } from '../data/mockStocks';
 import {
   AnalysisRunMode,
   ApiConfig,
+  DisplayCurrency,
   MarketColorMode,
   ServerConfigStatus,
 } from '../types/stock';
@@ -23,6 +24,8 @@ interface TopBarProps {
   currentSymbol: string;
   colorMode: MarketColorMode;
   onColorModeChange: (mode: MarketColorMode) => void;
+  displayCurrency: DisplayCurrency;
+  onDisplayCurrencyChange: (currency: DisplayCurrency) => void;
   runMode: AnalysisRunMode;
   onRunModeChange: (mode: AnalysisRunMode) => void;
   onSearch: (symbol: string) => void;
@@ -39,6 +42,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   currentSymbol,
   colorMode,
   onColorModeChange,
+  displayCurrency,
+  onDisplayCurrencyChange,
   runMode,
   onRunModeChange,
   onSearch,
@@ -130,6 +135,36 @@ export const TopBar: React.FC<TopBarProps> = ({
               >
                 <Database className="h-3 w-3 text-slate-400" />
                 Mock
+              </button>
+            </div>
+
+            {/* Display Currency Toggle (Default: TWD) */}
+            <div
+              role="group"
+              aria-label="顯示幣種切換"
+              className="inline-flex items-center rounded-lg border border-[#1F2937] bg-[#111827] p-0.5 text-xs"
+            >
+              <button
+                type="button"
+                onClick={() => onDisplayCurrencyChange('TWD')}
+                className={`rounded-md px-2.5 py-1.5 font-medium transition-all ${
+                  displayCurrency === 'TWD'
+                    ? 'bg-[#1F2937] text-slate-50 shadow-sm'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                台幣 NT$
+              </button>
+              <button
+                type="button"
+                onClick={() => onDisplayCurrencyChange('USD')}
+                className={`rounded-md px-2.5 py-1.5 font-medium transition-all ${
+                  displayCurrency === 'USD'
+                    ? 'bg-[#1F2937] text-slate-50 shadow-sm'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                美元 US$
               </button>
             </div>
 

@@ -1,5 +1,7 @@
 export type MarketColorMode = 'TW' | 'US';
 
+export type DisplayCurrency = 'TWD' | 'USD';
+
 export type SignalImpactLevel = '高' | '中';
 
 export type PriceDirection = 'bullish' | 'bearish' | 'neutral';
@@ -97,6 +99,7 @@ export interface ApiConfig {
 export interface ServerConfigStatus {
   hasServerGeminiKey: boolean;
   hasServerFinnhubKey: boolean;
+  usdTwdRate?: number;
 }
 
 export interface DemoPreset {

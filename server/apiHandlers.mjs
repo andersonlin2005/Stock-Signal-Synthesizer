@@ -149,6 +149,38 @@ function parseGoogleNewsRss(xml, symbol) {
   return items;
 }
 
+const FALLBACK_USD_TWD_RATE = 33.08;
+let cachedFx = { rate: FALLBACK_USD_TWD_RATE, fetchedAt: 0 };
+
+async function fetchUsdTwdRate() {
+  const now = Date.now();
+  // Cache FX rate for 10 minutes
+  if (cachedFx.fetchedAt > 0 && now - cachedFx.fetchedAt < 10 * 60_000) {
+    return cachedFx.rate;
+  }
+  try {
+    const res = await fetch(
+      'https://query1.finance.yahoo.com/v8/finance/chart/USDTWD=X?interval=1d&range=5d',
+      {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        },
+      }
+    );
+    if (res.ok) {
+      const json = await res.json();
+      const rate = json?.chart?.result?.[0]?.meta?.regularMarketPrice;
+      if (typeof rate === 'number' && Number.isFinite(rate) && rate > 15 && rate < 60) {
+        cachedFx = { rate: Number(rate.toFixed(3)), fetchedAt: now };
+        return cachedFx.rate;
+      }
+    }
+  } catch {
+    // Fall back gracefully
+  }
+  return cachedFx.rate;
+}
+
 function formatDateYmd(date) {
   const y = date.getUTCFullYear();
   const m = String(date.getUTCMonth() + 1).padStart(2, '0');
@@ -333,11 +365,13 @@ export async function handleApiRequest(
   const effectiveFinnhubKey = headerFinnhubKey || serverFinnhubKey;
 
   try {
-    // 1. Config status check (never exposes actual key values)
+    // 1. Config status check (never exposes actual key values) + live USD/TWD FX rate
     if (pathname === '/api/config-status' && req.method === 'GET') {
+      const usdTwdRate = await fetchUsdTwdRate();
       sendJson(res, 200, {
         hasServerGeminiKey: Boolean(serverGeminiKey),
         hasServerFinnhubKey: Boolean(serverFinnhubKey),
+        usdTwdRate,
       });
       return true;
     }

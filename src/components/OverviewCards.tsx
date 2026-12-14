@@ -16,22 +16,42 @@ import {
   Tooltip,
   YAxis,
 } from 'recharts';
-import { MarketColorMode, StockAnalysis } from '../types/stock';
+import { DisplayCurrency, MarketColorMode, StockAnalysis } from '../types/stock';
 import { getSemanticPalette } from '../utils/colorTheme';
 import { SentimentGauge } from './SentimentGauge';
 
 interface OverviewCardsProps {
   data: StockAnalysis;
   colorMode: MarketColorMode;
+  displayCurrency: DisplayCurrency;
+  usdTwdRate: number;
 }
 
 export const OverviewCards: React.FC<OverviewCardsProps> = ({
   data,
   colorMode,
+  displayCurrency,
+  usdTwdRate,
 }) => {
   const [copied, setCopied] = useState(false);
   const palette = getSemanticPalette(colorMode);
   const isPositive = data.change >= 0;
+
+  const targetCurrencyLabel: 'NT$' | 'US$' =
+    displayCurrency === 'TWD' ? 'NT$' : 'US$';
+  const isConverted = data.currency !== targetCurrencyLabel;
+  const fxFactor = !isConverted
+    ? 1
+    : data.currency === 'US$' && displayCurrency === 'TWD'
+      ? usdTwdRate
+      : 1 / usdTwdRate;
+
+  const displayPrice = Number((data.price * fxFactor).toFixed(2));
+  const displayChange = Number((data.change * fxFactor).toFixed(2));
+  const displaySparkline = data.sparkline.map((pt) => ({
+    ...pt,
+    price: Number((pt.price * fxFactor).toFixed(2)),
+  }));
 
   const priceColorText = isPositive ? palette.upText : palette.downText;
   const priceBadgeBg = isPositive ? palette.upBgSoft : palette.downBgSoft;
@@ -40,9 +60,10 @@ export const OverviewCards: React.FC<OverviewCardsProps> = ({
     : palette.downBorderSoft;
   const sparkStroke = isPositive ? palette.upHex : palette.downHex;
 
-  const formatPrice = (val: number) => {
+  const formatPrice = (val: number, currencyLabel = targetCurrencyLabel) => {
+    const showDecimals = currencyLabel === 'US$' || Math.abs(val) < 1000;
     return val.toLocaleString('en-US', {
-      minimumFractionDigits: val >= 1000 ? 0 : 2,
+      minimumFractionDigits: showDecimals ? 2 : 0,
       maximumFractionDigits: 2,
     });
   };
@@ -101,10 +122,10 @@ export const OverviewCards: React.FC<OverviewCardsProps> = ({
           <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2">
             <div className="flex items-baseline gap-1">
               <span className="text-xs font-medium text-slate-400">
-                {data.currency}
+                {targetCurrencyLabel}
               </span>
               <span className="tabular-nums text-3xl font-bold tracking-tight text-slate-50">
-                {formatPrice(data.price)}
+                {formatPrice(displayPrice)}
               </span>
             </div>
 
@@ -118,23 +139,33 @@ export const OverviewCards: React.FC<OverviewCardsProps> = ({
               )}
               <span>
                 {isPositive ? '+' : ''}
-                {data.change.toFixed(2)} ({isPositive ? '+' : ''}
+                {displayChange.toFixed(2)} ({isPositive ? '+' : ''}
                 {data.changePercent.toFixed(2)}%)
               </span>
             </div>
           </div>
+
+          {isConverted && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400 tabular-nums">
+              <span>
+                原幣 {data.currency} {formatPrice(data.price, data.currency)}
+              </span>
+              <span className="text-slate-600">·</span>
+              <span>1 USD ≈ {usdTwdRate.toFixed(2)} TWD</span>
+            </div>
+          )}
         </div>
 
         {/* 7-Day Sparkline */}
         <div className="mt-4 border-t border-[#1F2937]/80 pt-3">
           <div className="mb-1 flex items-center justify-between text-[11px] text-slate-500">
-            <span>近 7 日股價走勢</span>
+            <span>近 7 日股價走勢（{targetCurrencyLabel}）</span>
             <span>{data.updatedAt}</span>
           </div>
           <div className="h-[74px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart
-                data={data.sparkline}
+                data={displaySparkline}
                 margin={{ top: 6, right: 4, left: 4, bottom: 2 }}
               >
                 <defs>
@@ -158,7 +189,7 @@ export const OverviewCards: React.FC<OverviewCardsProps> = ({
                           {pt.date}
                         </div>
                         <div className="font-mono font-semibold text-slate-100">
-                          {data.currency} {formatPrice(pt.price)}
+                          {targetCurrencyLabel} {formatPrice(pt.price)}
                         </div>
                       </div>
                     );
