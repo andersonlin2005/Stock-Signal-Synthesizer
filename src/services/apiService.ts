@@ -4,6 +4,7 @@ import {
   ApiConfig,
   NewsArticle,
   ServerConfigStatus,
+  SparklinePoint,
   StockAnalysis,
 } from '../types/stock';
 
@@ -50,7 +51,11 @@ export interface FinnhubQuote {
   d: number;
   dp: number;
   pc: number;
+  currency?: 'NT$' | 'US$';
+  shortName?: string;
+  sparkline?: SparklinePoint[];
   mappedSymbol?: string;
+  provider?: 'finnhub' | 'yahoo';
 }
 
 interface NewsFetchResult {
@@ -515,10 +520,15 @@ export async function analyzeTicker(
 
   let result: StockAnalysis = { ...base };
 
-  // Apply live Finnhub quote if returned
+  // Apply live market quote + real 7-day sparkline (supports both Taiwan TWSE/TPEx and US equities)
+  const quoteSourceLabel =
+    liveQuote?.provider === 'finnhub' ? 'Finnhub 即時報價' : 'Yahoo 即時報價';
+
   if (liveQuote) {
-    const updatedSparkline = [...result.sparkline];
-    if (updatedSparkline.length > 0) {
+    let updatedSparkline = [...result.sparkline];
+    if (Array.isArray(liveQuote.sparkline) && liveQuote.sparkline.length >= 2) {
+      updatedSparkline = liveQuote.sparkline;
+    } else if (updatedSparkline.length > 0) {
       updatedSparkline[updatedSparkline.length - 1] = {
         date: '即時',
         price: Number(liveQuote.c.toFixed(2)),
@@ -526,11 +536,12 @@ export async function analyzeTicker(
     }
     result = {
       ...result,
+      currency: liveQuote.currency || result.currency,
       price: Number(liveQuote.c.toFixed(2)),
       change: Number(liveQuote.d.toFixed(2)),
       changePercent: Number(liveQuote.dp.toFixed(2)),
       sparkline: updatedSparkline,
-      updatedAt: 'Finnhub 即時報價',
+      updatedAt: quoteSourceLabel,
       dataSourceMode: 'live',
     };
   }
@@ -589,7 +600,9 @@ export async function analyzeTicker(
             ? p.terms.slice(0, 3)
             : result.terms,
         sourceLabel: `${providerLabel} → Gemini 即時提純（${articles.length} 篇）`,
-        updatedAt: liveQuote ? 'Finnhub 即時報價 · 剛剛提純' : '剛剛完成即時提純',
+        updatedAt: liveQuote
+          ? `${quoteSourceLabel} · 剛剛提純`
+          : '剛剛完成即時提純',
         noiseReduction: {
           originalChars,
           signalCount: 6,

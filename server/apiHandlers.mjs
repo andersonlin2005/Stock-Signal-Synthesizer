@@ -156,6 +156,155 @@ function formatDateYmd(date) {
   return `${y}-${m}-${d}`;
 }
 
+async function fetchYahooChart(yahooSymbol) {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?interval=1d&range=1mo`;
+  const res = await fetch(url, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+    },
+  });
+  if (!res.ok) return null;
+  const json = await res.json();
+  const result = json?.chart?.result?.[0];
+  if (!result || !result.meta) return null;
+
+  const meta = result.meta;
+  const timestamps = Array.isArray(result.timestamp) ? result.timestamp : [];
+  const closes = Array.isArray(result.indicators?.quote?.[0]?.close)
+    ? result.indicators.quote[0].close
+    : [];
+
+  const validPoints = [];
+  for (let i = 0; i < timestamps.length; i += 1) {
+    const closeVal = closes[i];
+    if (typeof closeVal === 'number' && Number.isFinite(closeVal)) {
+      const dt = new Date(timestamps[i] * 1000);
+      const dateStr = `${String(dt.getUTCMonth() + 1).padStart(2, '0')}/${String(dt.getUTCDate()).padStart(2, '0')}`;
+      validPoints.push({ date: dateStr, price: Number(closeVal.toFixed(2)) });
+    }
+  }
+
+  const sparkline = validPoints.slice(-7);
+  const price =
+    typeof meta.regularMarketPrice === 'number' && meta.regularMarketPrice > 0
+      ? Number(meta.regularMarketPrice.toFixed(2))
+      : sparkline.length > 0
+        ? sparkline[sparkline.length - 1].price
+        : null;
+
+  if (price === null) return null;
+
+  if (sparkline.length > 0) {
+    sparkline[sparkline.length - 1] = {
+      ...sparkline[sparkline.length - 1],
+      price,
+    };
+  }
+
+  const prevClose =
+    sparkline.length >= 2
+      ? sparkline[sparkline.length - 2].price
+      : typeof meta.previousClose === 'number' && meta.previousClose > 0
+        ? meta.previousClose
+        : typeof meta.chartPreviousClose === 'number' && meta.chartPreviousClose > 0
+          ? meta.chartPreviousClose
+          : price;
+
+  const change = Number((price - prevClose).toFixed(2));
+  const changePercent =
+    prevClose > 0 ? Number(((change / prevClose) * 100).toFixed(2)) : 0;
+
+  return {
+    c: price,
+    d: change,
+    dp: changePercent,
+    pc: Number(prevClose.toFixed(2)),
+    currency: meta.currency === 'TWD' ? 'NT$' : 'US$',
+    shortName: meta.shortName || meta.longName || '',
+    sparkline,
+    yahooSymbol,
+    provider: 'yahoo',
+  };
+}
+
+async function fetchLiveMarketQuote(rawSymbol, finnhubKey) {
+  const isTwNumeric = /^\d{4,6}[A-Z]?$/.test(rawSymbol);
+
+  const yahooPromise = (async () => {
+    try {
+      if (isTwNumeric) {
+        const twse = await fetchYahooChart(`${rawSymbol}.TW`);
+        if (twse) return twse;
+        return await fetchYahooChart(`${rawSymbol}.TWO`);
+      }
+      return await fetchYahooChart(rawSymbol);
+    } catch {
+      return null;
+    }
+  })();
+
+  const finnhubPromise = (async () => {
+    if (isTwNumeric || !finnhubKey) return null;
+    try {
+      const fhUrl = `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(rawSymbol)}&token=${encodeURIComponent(finnhubKey)}`;
+      const fhRes = await fetch(fhUrl);
+      if (!fhRes.ok) return null;
+      const data = await fhRes.json();
+      if (!data || typeof data.c !== 'number' || data.c === 0) return null;
+      return {
+        c: Number(data.c.toFixed(2)),
+        d: Number((data.d ?? 0).toFixed(2)),
+        dp: Number((data.dp ?? 0).toFixed(2)),
+        pc: Number((data.pc ?? data.c).toFixed(2)),
+      };
+    } catch {
+      return null;
+    }
+  })();
+
+  const [yahooQuote, finnhubQuote] = await Promise.all([
+    yahooPromise,
+    finnhubPromise,
+  ]);
+
+  if (finnhubQuote && yahooQuote) {
+    const sparkline = [...yahooQuote.sparkline];
+    if (sparkline.length > 0) {
+      sparkline[sparkline.length - 1] = {
+        ...sparkline[sparkline.length - 1],
+        price: finnhubQuote.c,
+      };
+    }
+    return {
+      ...finnhubQuote,
+      currency: 'US$',
+      shortName: yahooQuote.shortName,
+      sparkline,
+      mappedSymbol: rawSymbol,
+      provider: 'finnhub',
+    };
+  }
+
+  if (finnhubQuote) {
+    return {
+      ...finnhubQuote,
+      currency: 'US$',
+      sparkline: [],
+      mappedSymbol: rawSymbol,
+      provider: 'finnhub',
+    };
+  }
+
+  if (yahooQuote) {
+    return {
+      ...yahooQuote,
+      mappedSymbol: yahooQuote.yahooSymbol,
+    };
+  }
+
+  return null;
+}
+
 /**
  * Handles all `/api/*` endpoints. Returns true if handled, false otherwise.
  */
@@ -277,7 +426,7 @@ export async function handleApiRequest(
       return true;
     }
 
-    // 3. Finnhub Real-time Quote endpoint (US equities directly; avoids mixing USD ADR quote into TWSE NT$ display)
+    // 3. Live Quote + 7-Day Sparkline endpoint (supports both Taiwan TWSE/TPEx via Yahoo Finance and US via Finnhub + Yahoo)
     if (pathname === '/api/finnhub/quote' && req.method === 'GET') {
       const rl = checkRateLimit(clientIp, 'finnhub-quote', 50, 60_000);
       if (!rl.allowed) {
@@ -286,32 +435,13 @@ export async function handleApiRequest(
       }
 
       const rawSymbol = (urlObj.searchParams.get('symbol') || '').trim().toUpperCase();
-      if (!rawSymbol || !effectiveFinnhubKey || /^\d+$/.test(rawSymbol)) {
+      if (!rawSymbol) {
         sendJson(res, 200, { quote: null });
         return true;
       }
 
-      const fhUrl = `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(rawSymbol)}&token=${encodeURIComponent(effectiveFinnhubKey)}`;
-      const fhRes = await fetch(fhUrl);
-      if (!fhRes.ok) {
-        sendJson(res, 200, { quote: null });
-        return true;
-      }
-      const data = await fhRes.json();
-      if (!data || typeof data.c !== 'number' || data.c === 0) {
-        sendJson(res, 200, { quote: null });
-        return true;
-      }
-
-      sendJson(res, 200, {
-        quote: {
-          c: data.c,
-          d: data.d ?? 0,
-          dp: data.dp ?? 0,
-          pc: data.pc ?? data.c,
-          mappedSymbol: rawSymbol,
-        },
-      });
+      const quote = await fetchLiveMarketQuote(rawSymbol, effectiveFinnhubKey);
+      sendJson(res, 200, { quote });
       return true;
     }
 

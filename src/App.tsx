@@ -48,7 +48,7 @@ export function App() {
     serverStatus.hasServerFinnhubKey || apiConfig.finnhubApiKey.trim()
   );
 
-  // Detect server .env.local keys on mount and run initial live pipeline once if Gemini is ready
+  // Detect server keys on mount and run initial live quote + pipeline once
   useEffect(() => {
     let active = true;
     fetchServerConfigStatus().then(async (status) => {
@@ -57,13 +57,13 @@ export function App() {
       const geminiReady = Boolean(
         status.hasServerGeminiKey || apiConfig.geminiApiKey.trim()
       );
-      if (geminiReady && !didAutoBootstrap.current) {
+      if (!didAutoBootstrap.current) {
         didAutoBootstrap.current = true;
         setIsLoading(true);
         try {
           const liveResult = await analyzeTicker('2330', apiConfig, {
             runMode: 'live',
-            hasGeminiAvailable: true,
+            hasGeminiAvailable: geminiReady,
             onStageChange: (msg) => {
               if (active) setLoadingMessage(msg);
             },
